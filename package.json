@@ -1,0 +1,54 @@
+{
+  "name": "magpie-model-speedtest",
+  "version": "0.3.1",
+  "description": "One-click end-to-end throughput, streaming token speed, and first-text latency benchmarks for models in your Magpie gateway.",
+  "type": "module",
+  "main": "./index.mjs",
+  "files": [
+    "index.mjs",
+    "benchmark.mjs",
+    "stats.mjs",
+    "page",
+    "app",
+    "README.md",
+    "LICENSE"
+  ],
+  "keywords": [
+    "magpie",
+    "magpie-plugin",
+    "opencode",
+    "opencode-plugin",
+    "benchmark",
+    "tokens-per-second"
+  ],
+  "scripts": {
+    "test": "node --test test/*.test.mjs"
+  },
+  "magpie": {
+    "page": {
+      "title": "Model Speed Test",
+      "titles": {
+        "zh": "模型测速",
+        "zh-TW": "模型測速"
+      },
+      "file": "page/index.html",
+      "service": {
+        "port": 3487,
+        "option": "port"
+      }
+    },
+    "options": {
+      "port": 3487
+    },
+    "permissions": [],
+    "summary": {
+      "zh": "一键比较速度，支持自选、多轮分位数、散点图和长图。",
+      "en": "Benchmark model speed with percentiles, a scatter plot, and a poster."
+    }
+  },
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/Huye19/magpie-model-speedtest.git"
+  }
+}

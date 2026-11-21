@@ -1,0 +1,913 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="session" content="__SESSION__">
+  <title>Magpie 模型测速基准</title>
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Gelasio:ital,wght@0,400;0,600;0,700;1,400&family=IBM+Plex+Sans:wght@400;500;600&family=IBM+Plex+Mono:wght@400;500&family=Ubuntu+Mono:wght@400;700&display=swap">
+  <style>
+    :root {
+      --bg-canvas: #0a0d14;
+      --bg-surface: #121722;
+      --bg-surface-elevated: #182030;
+      --bg-surface-hover: #1f293d;
+      --border-subtle: rgba(255, 255, 255, 0.08);
+      --border-focus: rgba(20, 184, 166, 0.5);
+      --text-primary: #f8fafc;
+      --text-secondary: #94a3b8;
+      --text-muted: #64748b;
+      --brand-teal: #14b8a6;
+      --brand-teal-dim: rgba(20, 184, 166, 0.12);
+      --brand-purple: #8b5cf6;
+      --brand-purple-dim: rgba(139, 92, 246, 0.14);
+      --brand-blue: #38bdf8;
+      --brand-emerald: #10b981;
+      --brand-amber: #f59e0b;
+      --brand-rose: #f43f5e;
+      --font-sans: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", sans-serif;
+      --font-mono: ui-monospace, "SF Mono", Menlo, Consolas, "Liberation Mono", monospace;
+      --radius-sm: 6px;
+      --radius-md: 10px;
+      --radius-lg: 14px;
+      --shadow-sm: 0 1px 2px rgba(0, 0, 0, 0.2);
+      --shadow-md: 0 4px 16px rgba(0, 0, 0, 0.25);
+      --shadow-glow: 0 0 20px rgba(20, 184, 166, 0.2);
+    }
+
+    @media (prefers-color-scheme: light) {
+      :root {
+        --bg-canvas: #f8fafc;
+        --bg-surface: #ffffff;
+        --bg-surface-elevated: #f1f5f9;
+        --bg-surface-hover: #e2e8f0;
+        --border-subtle: rgba(0, 0, 0, 0.08);
+        --border-focus: rgba(13, 148, 136, 0.5);
+        --text-primary: #0f172a;
+        --text-secondary: #475569;
+        --text-muted: #94a3b8;
+        --brand-teal: #0d9488;
+        --brand-teal-dim: rgba(13, 148, 136, 0.08);
+        --brand-purple: #7c3aed;
+        --brand-purple-dim: rgba(124, 58, 237, 0.08);
+        --brand-blue: #0284c7;
+        --brand-emerald: #059669;
+        --brand-amber: #d97706;
+        --brand-rose: #e11d48;
+        --shadow-sm: 0 1px 3px rgba(0, 0, 0, 0.05);
+        --shadow-md: 0 4px 12px rgba(0, 0, 0, 0.07);
+        --shadow-glow: 0 0 20px rgba(13, 148, 136, 0.12);
+      }
+    }
+
+    html[data-theme="impeccable"] {
+      --bg-canvas: #e7eef0;
+      --bg-surface: #f7fbfb;
+      --bg-surface-elevated: #e3eef0;
+      --bg-surface-hover: #d5e6e8;
+      --border-subtle: #c5d5d8;
+      --border-focus: #0f6e78;
+      --text-primary: #10292d;
+      --text-secondary: #3d5c62;
+      --text-muted: #5d767b;
+      --brand-teal: #0f6e78;
+      --brand-teal-dim: #d7ecee;
+      --brand-purple: #0f6e78;
+      --brand-purple-dim: #d7ecee;
+      --brand-blue: #1d4e89;
+      --brand-emerald: #1f7a46;
+      --brand-amber: #8a5a12;
+      --brand-rose: #9f2d3a;
+      --font-sans: "IBM Plex Sans", "PingFang SC", sans-serif;
+      --font-display: "IBM Plex Sans", "PingFang SC", sans-serif;
+      --font-mono: "IBM Plex Mono", ui-monospace, monospace;
+      --radius-sm: 4px;
+      --radius-md: 6px;
+      --radius-lg: 8px;
+      --shadow-sm: 0 1px 0 #d5e2e4;
+      --shadow-md: 0 8px 18px rgba(16, 41, 45, 0.06);
+      --shadow-glow: none;
+      --rule: #b7cccf;
+      --table-head: #e7f2f3;
+      --kpi-rule: 3px solid #0f6e78;
+      color-scheme: light;
+    }
+
+    html[data-theme="signal"] {
+      --bg-canvas: #07111f;
+      --bg-surface: #102033;
+      --bg-surface-elevated: #16304a;
+      --bg-surface-hover: #1d3d5c;
+      --border-subtle: #2c5274;
+      --border-focus: #ffb703;
+      --text-primary: #f3f7fb;
+      --text-secondary: #d5e2ee;
+      --text-muted: #b7c9d8;
+      --brand-teal: #ffb703;
+      --brand-teal-dim: rgba(255, 183, 3, 0.16);
+      --brand-purple: #8ecae6;
+      --brand-purple-dim: rgba(142, 202, 230, 0.16);
+      --brand-blue: #8ecae6;
+      --brand-emerald: #8ecae6;
+      --brand-amber: #ffb703;
+      --brand-rose: #e85d4c;
+      --font-sans: "IBM Plex Sans", "PingFang SC", sans-serif;
+      --font-display: "IBM Plex Sans", "PingFang SC", sans-serif;
+      --font-mono: "IBM Plex Mono", ui-monospace, monospace;
+      --radius-sm: 2px;
+      --radius-md: 2px;
+      --radius-lg: 2px;
+      --shadow-sm: none;
+      --shadow-md: none;
+      --shadow-glow: none;
+      --rule: #ffb703;
+      --table-head: #16304a;
+      --kpi-rule: 4px solid #ffb703;
+      color-scheme: dark;
+    }
+
+    html[data-theme="editorial"] {
+      --bg-canvas: #f7f4ee;
+      --bg-surface: #fffdf8;
+      --bg-surface-elevated: #f1f1f1;
+      --bg-surface-hover: #e7e2d8;
+      --border-subtle: #111111;
+      --border-focus: #111111;
+      --text-primary: #111827;
+      --text-secondary: #374151;
+      --text-muted: #4b5563;
+      --brand-teal: #111111;
+      --brand-teal-dim: #f1f1f1;
+      --brand-purple: #111111;
+      --brand-purple-dim: #f1f1f1;
+      --brand-blue: #1d4ed8;
+      --brand-emerald: #16a34a;
+      --brand-amber: #d97706;
+      --brand-rose: #dc2626;
+      --font-sans: Gelasio, "Iowan Old Style", "Songti SC", serif;
+      --font-display: Gelasio, "Iowan Old Style", "Songti SC", serif;
+      --font-mono: "Ubuntu Mono", ui-monospace, monospace;
+      --radius-sm: 4px;
+      --radius-md: 8px;
+      --radius-lg: 8px;
+      --shadow-sm: none;
+      --shadow-md: none;
+      --shadow-glow: none;
+      --rule: #111111;
+      --table-head: #f1f1f1;
+      --kpi-rule: 1px solid #111111;
+      color-scheme: light;
+    }
+
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    [hidden] { display: none !important; }
+    body {
+      font-family: var(--font-sans);
+      font-size: 14px;
+      line-height: 1.5;
+      color: var(--text-primary);
+      background-color: var(--bg-canvas);
+      min-height: 100vh;
+      padding: clamp(20px, 3vw, 40px) 24px;
+      -webkit-font-smoothing: antialiased;
+      caret-color: var(--brand-teal);
+      scrollbar-color: var(--brand-teal) var(--bg-surface);
+    }
+    ::selection { background: var(--brand-teal-dim); color: var(--text-primary); }
+    :focus-visible { outline: 2px solid var(--border-focus); outline-offset: 2px; }
+    h1 { font-family: var(--font-display); letter-spacing: -0.03em; text-wrap: balance; }
+    html[data-theme="editorial"] h1 { font-weight: 600; letter-spacing: -0.02em; font-size: 40px; }
+    html[data-theme="signal"] h1 { letter-spacing: -0.04em; }
+    html[data-theme="signal"] .kpi-card { border-top: var(--kpi-rule); border-radius: 0; }
+    html[data-theme="impeccable"] .kpi-card { border-top: var(--kpi-rule); box-shadow: none; }
+    html[data-theme="editorial"] .kpi-card,
+    html[data-theme="editorial"] .control-card,
+    html[data-theme="editorial"] .table-card,
+    html[data-theme="editorial"] .summary-card,
+    html[data-theme="editorial"] .chart-card { border: 1px solid #111; box-shadow: none; border-radius: 8px; }
+    html[data-theme="editorial"] .kpi-val { font-family: Gelasio, serif; }
+
+    .app-container {
+      max-width: 1240px;
+      margin: 0 auto;
+      display: flex;
+      flex-direction: column;
+      gap: 20px;
+    }
+
+    /* Header */
+    header {
+      display: flex;
+      align-items: flex-start;
+      justify-content: space-between;
+      flex-wrap: wrap;
+      gap: 16px;
+    }
+    .brand-wrap {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+    }
+    .brand-icon {
+      width: 40px;
+      height: 40px;
+      border-radius: var(--radius-md);
+      background: var(--brand-teal-dim);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      color: var(--brand-teal);
+      flex-shrink: 0;
+    }
+    .brand-icon svg { width: 22px; height: 22px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linejoin: round; stroke-linecap: round; }
+    .header-text h1 {
+      font-size: clamp(20px, 2.5vw, 26px);
+      font-weight: 700;
+      letter-spacing: -0.03em;
+      line-height: 1.2;
+      color: var(--text-primary);
+    }
+    .header-text p {
+      font-size: 13px;
+      color: var(--text-secondary);
+      margin-top: 3px;
+    }
+    .badge-pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      padding: 3px 9px;
+      border-radius: 999px;
+      font-size: 11px;
+      font-weight: 600;
+      background: var(--bg-surface-elevated);
+      border: 1px solid var(--border-subtle);
+      color: var(--text-secondary);
+    }
+
+    /* KPI Stats Bar */
+    .kpi-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
+      gap: 12px;
+    }
+    .kpi-card {
+      background: var(--bg-surface);
+      border: 1px solid var(--border-subtle);
+      border-radius: var(--radius-md);
+      padding: 14px 18px;
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      box-shadow: var(--shadow-sm);
+      transition: transform 0.15s ease, border-color 0.15s ease;
+    }
+    .kpi-card:hover {
+      border-color: rgba(255, 255, 255, 0.16);
+    }
+    .kpi-label {
+      font-size: 12px;
+      font-weight: 500;
+      color: var(--text-secondary);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+    }
+    .kpi-val {
+      font-size: 26px;
+      font-weight: 700;
+      letter-spacing: -0.02em;
+      font-family: var(--font-mono);
+      margin-top: 4px;
+      color: var(--text-primary);
+    }
+    .kpi-sub {
+      font-size: 11px;
+      color: var(--text-muted);
+      margin-top: 2px;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+    .kpi-val.purple { color: var(--brand-purple); }
+    .kpi-val.teal { color: var(--brand-teal); }
+    .kpi-val.blue { color: var(--brand-blue); }
+
+    /* Control Center Card */
+    .control-card {
+      background: var(--bg-surface);
+      border: 1px solid var(--border-subtle);
+      border-radius: var(--radius-lg);
+      padding: 16px 20px;
+      box-shadow: var(--shadow-md);
+      display: flex;
+      flex-direction: column;
+      gap: 14px;
+    }
+    .control-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      flex-wrap: wrap;
+      gap: 12px;
+    }
+    .control-left, .control-right {
+      display: flex;
+      align-items: center;
+      flex-wrap: wrap;
+      gap: 10px;
+    }
+
+    /* Inputs & Selects */
+    select, input[type="text"] {
+      font-family: var(--font-sans);
+      font-size: 13px;
+      color: var(--text-primary);
+      background: var(--bg-surface-elevated);
+      border: 1px solid var(--border-subtle);
+      border-radius: var(--radius-sm);
+      padding: 7px 12px;
+      outline: none;
+      transition: border-color 0.15s ease, box-shadow 0.15s ease;
+    }
+    select:focus, input[type="text"]:focus {
+      border-color: var(--border-focus);
+      box-shadow: 0 0 0 2px var(--brand-teal-dim);
+    }
+    select {
+      cursor: pointer;
+      max-width: 260px;
+    }
+    input[type="text"] {
+      min-width: 170px;
+    }
+
+    /* Checkbox Label Pill */
+    .checkbox-pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 7px;
+      padding: 6px 12px;
+      background: var(--bg-surface-elevated);
+      border: 1px solid var(--border-subtle);
+      border-radius: var(--radius-sm);
+      cursor: pointer;
+      user-select: none;
+      font-size: 13px;
+      color: var(--text-secondary);
+      transition: all 0.15s ease;
+    }
+    .checkbox-pill:hover {
+      background: var(--bg-surface-hover);
+      color: var(--text-primary);
+    }
+    .checkbox-pill input[type="checkbox"] {
+      accent-color: var(--brand-teal);
+      cursor: pointer;
+    }
+
+    /* Buttons */
+    button {
+      font-family: var(--font-sans);
+      font-size: 13px;
+      font-weight: 600;
+      border-radius: var(--radius-sm);
+      padding: 7px 15px;
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      border: 1px solid transparent;
+      transition: all 0.15s ease;
+      white-space: nowrap;
+    }
+    button:disabled {
+      opacity: 0.45;
+      cursor: not-allowed;
+    }
+    .btn-primary {
+      background: var(--brand-teal);
+      color: #ffffff;
+      box-shadow: 0 1px 3px rgba(0, 0, 0, 0.15);
+    }
+    .btn-primary:not(:disabled):hover {
+      filter: brightness(1.1);
+      transform: translateY(-1px);
+      box-shadow: 0 4px 10px rgba(20, 184, 166, 0.3);
+    }
+    .btn-stop {
+      background: var(--brand-rose);
+      color: white;
+    }
+    .btn-stop:hover {
+      filter: brightness(1.1);
+    }
+    .btn-ghost {
+      background: var(--bg-surface-elevated);
+      color: var(--text-secondary);
+      border: 1px solid var(--border-subtle);
+    }
+    .btn-ghost:not(:disabled):hover {
+      background: var(--bg-surface-hover);
+      color: var(--text-primary);
+    }
+
+    /* Status and Progress */
+    .progress-section {
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+    }
+    .status-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      font-size: 12px;
+      color: var(--text-secondary);
+    }
+    .live-status {
+      display: flex;
+      align-items: center;
+      gap: 7px;
+      font-weight: 500;
+    }
+    .dot-live {
+      width: 8px;
+      height: 8px;
+      border-radius: 50%;
+      background: var(--brand-emerald);
+      animation: pulse 1.4s infinite;
+    }
+    .dot-live.stopped {
+      background: var(--brand-rose);
+      animation: none;
+    }
+    .dot-live.completed {
+      background: var(--brand-teal);
+      animation: none;
+    }
+    .dot-live.idle {
+      background: var(--text-muted);
+      animation: none;
+    }
+    @keyframes pulse {
+      0% { transform: scale(0.9); opacity: 0.7; }
+      50% { transform: scale(1.2); opacity: 1; box-shadow: 0 0 8px var(--brand-emerald); }
+      100% { transform: scale(0.9); opacity: 0.7; }
+    }
+    .custom-progress {
+      width: 100%;
+      height: 5px;
+      background: var(--bg-surface-elevated);
+      border-radius: 999px;
+      overflow: hidden;
+      position: relative;
+    }
+    .custom-progress-bar {
+      height: 100%;
+      background: linear-gradient(90deg, var(--brand-teal), var(--brand-purple));
+      border-radius: 999px;
+      width: 0%;
+      transition: width 0.3s cubic-bezier(0.4, 0, 0.2, 1);
+    }
+
+    /* Table Card */
+    .table-card {
+      background: var(--bg-surface);
+      border: 1px solid var(--border-subtle);
+      border-radius: var(--radius-lg);
+      box-shadow: var(--shadow-sm);
+      overflow: hidden;
+    }
+    .table-toolbar {
+      padding: 12px 18px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      border-bottom: 1px solid var(--border-subtle);
+      font-size: 12px;
+      color: var(--text-secondary);
+      flex-wrap: wrap;
+      gap: 8px;
+    }
+    .table-scroll {
+      overflow-x: auto;
+    }
+    table {
+      width: 100%;
+      border-collapse: collapse;
+      font-variant-numeric: tabular-nums;
+      text-align: left;
+    }
+    th {
+      background: var(--bg-surface-elevated);
+      font-size: 11px;
+      font-weight: 600;
+      text-transform: uppercase;
+      letter-spacing: 0.04em;
+      color: var(--text-muted);
+      padding: 11px 14px;
+      white-space: nowrap;
+      cursor: pointer;
+      user-select: none;
+      border-bottom: 1px solid var(--border-subtle);
+      transition: color 0.15s ease;
+    }
+    th:hover {
+      color: var(--text-primary);
+    }
+    th.sort-active {
+      color: var(--brand-teal);
+    }
+    th.sort-active::after {
+      content: " " attr(data-sort-arrow);
+      font-size: 10px;
+    }
+    th.num, td.num {
+      text-align: right;
+    }
+    td {
+      padding: 11px 14px;
+      border-bottom: 1px solid var(--border-subtle);
+      font-size: 13px;
+      color: var(--text-primary);
+      vertical-align: middle;
+      white-space: nowrap;
+    }
+    tr:last-child td {
+      border-bottom: none;
+    }
+    tr.model-row:hover td {
+      background: var(--bg-surface-hover);
+    }
+    tr.active-measuring td {
+      background: var(--brand-teal-dim);
+    }
+
+    /* Model Name Cell & Badges */
+    .model-cell {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+    .provider-tag {
+      display: inline-block;
+      font-size: 10px;
+      font-family: var(--font-mono);
+      font-weight: 600;
+      text-transform: uppercase;
+      padding: 2px 6px;
+      border-radius: var(--radius-sm);
+      background: var(--bg-surface-elevated);
+      color: var(--text-secondary);
+      border: 1px solid var(--border-subtle);
+      letter-spacing: 0.02em;
+    }
+    .provider-tag.grok { color: #f43f5e; background: rgba(244, 63, 94, 0.1); border-color: rgba(244, 63, 94, 0.2); }
+    .provider-tag.deepseek { color: #3b82f6; background: rgba(59, 130, 246, 0.1); border-color: rgba(59, 130, 246, 0.2); }
+    .provider-tag.google { color: #10b981; background: rgba(16, 185, 129, 0.1); border-color: rgba(16, 185, 129, 0.2); }
+    .provider-tag.codex { color: #a855f7; background: rgba(168, 85, 247, 0.1); border-color: rgba(168, 85, 247, 0.2); }
+    .provider-tag.group { color: #f59e0b; background: rgba(245, 158, 11, 0.1); border-color: rgba(245, 158, 11, 0.2); }
+
+    .model-name {
+      font-weight: 600;
+      font-size: 13px;
+      color: var(--text-primary);
+    }
+    .model-meta {
+      display: block;
+      font-size: 11px;
+      color: var(--text-muted);
+      margin-top: 1px;
+    }
+
+    /* Throughput Speed Bars */
+    .speed-cell {
+      display: flex;
+      flex-direction: column;
+      align-items: flex-end;
+      gap: 3px;
+      min-width: 110px;
+    }
+    .speed-num {
+      font-family: var(--font-mono);
+      font-weight: 700;
+      font-size: 13px;
+    }
+    .speed-track {
+      width: 100%;
+      height: 4px;
+      background: var(--bg-surface-elevated);
+      border-radius: 99px;
+      overflow: hidden;
+    }
+    .speed-fill-e2e {
+      height: 100%;
+      background: linear-gradient(90deg, #6366f1, #8b5cf6);
+      border-radius: 99px;
+    }
+    .speed-fill-stream {
+      height: 100%;
+      background: linear-gradient(90deg, #0d9488, #14b8a6);
+      border-radius: 99px;
+    }
+
+    /* Status Badges */
+    .status-badge {
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+      padding: 2px 7px;
+      border-radius: var(--radius-sm);
+      font-size: 11px;
+      font-weight: 500;
+    }
+    .badge-ok { background: rgba(16, 185, 129, 0.12); color: var(--brand-emerald); }
+    .badge-warn { background: rgba(245, 158, 11, 0.12); color: var(--brand-amber); }
+    .badge-error { background: rgba(244, 63, 94, 0.12); color: var(--brand-rose); }
+
+    /* TTFT Color Highlights */
+    .ttft-fast { color: var(--brand-emerald); font-weight: 600; font-family: var(--font-mono); }
+    .ttft-med { color: var(--text-primary); font-family: var(--font-mono); }
+    .ttft-slow { color: var(--brand-amber); font-family: var(--font-mono); }
+
+    /* Toast */
+    .toast {
+      position: fixed;
+      bottom: 24px;
+      right: 24px;
+      background: var(--bg-surface-elevated);
+      border: 1px solid var(--border-subtle);
+      box-shadow: var(--shadow-md);
+      padding: 10px 18px;
+      border-radius: var(--radius-md);
+      font-size: 13px;
+      font-weight: 500;
+      color: var(--text-primary);
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      opacity: 0;
+      transform: translateY(10px);
+      transition: all 0.2s ease;
+      pointer-events: none;
+      z-index: 1000;
+    }
+    .toast.show {
+      opacity: 1;
+      transform: translateY(0);
+    }
+
+    /* Explanation card */
+    .info-footer {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 16px;
+      font-size: 12px;
+      color: var(--text-secondary);
+      line-height: 1.6;
+      margin-top: 8px;
+    }
+    @media (max-width: 768px) {
+      .info-footer { grid-template-columns: 1fr; }
+    }
+    .info-box {
+      background: var(--bg-surface);
+      border: 1px solid var(--border-subtle);
+      border-radius: var(--radius-md);
+      padding: 14px 16px;
+    }
+    .info-box strong {
+      color: var(--text-primary);
+      display: block;
+      margin-bottom: 4px;
+    }
+    .summary-card, .chart-card, .picker {
+      background: var(--bg-surface);
+      border: 1px solid var(--border-subtle);
+      border-radius: var(--radius-lg);
+      box-shadow: var(--shadow-sm);
+    }
+    .summary-card { padding: 16px 18px; display: flex; flex-direction: column; gap: 14px; }
+    .summary-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(210px, 1fr)); gap: 10px; }
+    .summary-grid article {
+      background: var(--bg-surface-elevated); border-radius: var(--radius-md); padding: 12px 14px; min-width: 0;
+    }
+    .summary-grid span { display: block; color: var(--text-secondary); font-size: 12px; }
+    .summary-grid b {
+      display: block; margin-top: 4px; font-size: 15px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+    }
+    .summary-grid small { display: block; margin-top: 3px; color: var(--text-muted); font-size: 11px; }
+    .summary-actions { display: flex; justify-content: space-between; gap: 12px; align-items: center; flex-wrap: wrap; }
+    .summary-actions p { margin: 0; color: var(--text-secondary); font-size: 12px; max-width: 760px; }
+    .picker { padding: 12px; }
+    .picker-bar, .sheet-actions { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+    .picker-list { display: grid; grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); gap: 6px; max-height: 220px; overflow: auto; margin-top: 10px; }
+    .picker-list label { display: flex; gap: 8px; align-items: center; font-size: 12px; color: var(--text-primary); }
+    .chart-card { padding: 8px 12px 14px; }
+    .chart-frame { position: relative; }
+    #scatter { width: 100%; height: 300px; display: block; }
+    .scatter-tip {
+      position: absolute; z-index: 2; pointer-events: none;
+      max-width: min(420px, 80%); padding: 4px 8px;
+      border-radius: 6px; background: var(--text-primary); color: var(--bg-canvas);
+      font: 12px/1.4 var(--font-mono); white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+    }
+    .metric-sub { display: block; color: var(--text-muted); font-size: 10px; font-family: var(--font-mono); }
+    .row-button { padding: 4px 8px; font-size: 12px; }
+    .overlay {
+      position: fixed; inset: 0; background: rgba(8, 12, 20, 0.62); display: grid; place-items: center; padding: 24px; z-index: 20;
+    }
+    .sheet {
+      width: min(860px, 100%); max-height: min(820px, 100%); overflow: auto; background: var(--bg-surface);
+      color: var(--text-primary); border-radius: var(--radius-lg); padding: 18px; box-shadow: var(--shadow-md);
+    }
+    .sheet pre { white-space: pre-wrap; word-break: break-word; font-family: var(--font-mono); font-size: 12px; }
+    .sheet img { width: 100%; height: auto; border-radius: var(--radius-md); }
+    .sheet a { text-decoration: none; }
+  </style>
+</head>
+<body>
+  <div class="app-container">
+    <!-- Header -->
+    <header>
+      <div class="brand-wrap">
+        <div class="brand-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M13 3 6 13h5l-1 8 8-12h-5l0-6z"/></svg></div>
+        <div class="header-text">
+          <h1>模型测速</h1>
+          <p>比较端到端速度、正文流速和首字延迟。一次测一个模型。</p>
+        </div>
+      </div>
+      <div class="header-right">
+        <div class="theme-switch" role="radiogroup" aria-label="页面主题">
+          <button type="button" data-theme-choice="impeccable" aria-pressed="true">精密台</button>
+          <button type="button" data-theme-choice="signal" aria-pressed="false">信号台</button>
+          <button type="button" data-theme-choice="editorial" aria-pressed="false">刊头</button>
+        </div>
+        <span class="badge-pill" id="target-summary">就绪</span>
+      </div>
+    </header>
+
+    <!-- KPI Dashboard Cards -->
+    <section class="kpi-grid">
+      <div class="kpi-card">
+        <div class="kpi-label">已测模型 / 进度</div>
+        <div class="kpi-val" id="kpi-count">— / —</div>
+        <div class="kpi-sub" id="kpi-count-sub">等待开始</div>
+      </div>
+      <div class="kpi-card">
+        <div class="kpi-label">最高端到端速度 (E2E)</div>
+        <div class="kpi-val purple" id="kpi-top-e2e">—</div>
+        <div class="kpi-sub" id="kpi-top-e2e-name">综合排队/思考/首字与正文</div>
+      </div>
+      <div class="kpi-card">
+        <div class="kpi-label">最高正文流速 (Stream)</div>
+        <div class="kpi-val teal" id="kpi-top-stream">—</div>
+        <div class="kpi-sub" id="kpi-top-stream-name">纯正文吐字窗口速率</div>
+      </div>
+      <div class="kpi-card">
+        <div class="kpi-label">最佳首字延迟 (TTFT)</div>
+        <div class="kpi-val blue" id="kpi-best-ttft">—</div>
+        <div class="kpi-sub" id="kpi-best-ttft-name">从发起到首个正文字符</div>
+      </div>
+    </section>
+
+    <!-- Controls Card -->
+    <section class="control-card">
+      <div class="control-row">
+        <div class="control-left">
+          <select id="rounds" aria-label="测速轮数">
+            <option value="1">1 轮</option>
+            <option value="3">3 轮 · P50/P95</option>
+            <option value="5">5 轮 · P50/P95</option>
+          </select>
+          <label class="checkbox-pill">
+            <input type="checkbox" id="groups">
+            <span>包含路由组</span>
+          </label>
+          <button id="picker-toggle" class="btn-ghost" type="button">自选模型</button>
+          <button id="start" class="btn-primary" disabled>
+            <span>开始测速</span>
+          </button>
+          <button id="stop" class="btn-stop" hidden>
+            <span>停止</span>
+          </button>
+        </div>
+
+        <div class="control-right">
+          <input type="text" id="filter" placeholder="搜索模型或供应商" aria-label="搜索模型">
+          <button id="btn-copy-md" class="btn-ghost" title="复制当前数据为 Markdown 表格">
+            <span>复制表格</span>
+          </button>
+          <button id="btn-export-json" class="btn-ghost" title="复制测试结果 JSON">
+            <span>复制 JSON</span>
+          </button>
+          <button id="btn-poster" class="btn-ghost" type="button">复制长图</button>
+        </div>
+      </div>
+
+      <!-- Progress & Live Status -->
+      <div class="progress-section" id="progress-container" hidden>
+        <div class="status-row">
+          <div class="live-status">
+            <span class="dot-live idle" id="status-dot"></span>
+            <span id="status">准备就绪</span>
+          </div>
+          <span id="plan-text">串行测试 · 每次上限 256 输出 token</span>
+        </div>
+        <div class="custom-progress">
+          <div class="custom-progress-bar" id="progress-bar"></div>
+        </div>
+      </div>
+      <div id="picker" class="picker" hidden>
+        <div class="picker-bar">
+          <button id="picker-all" class="btn-ghost" type="button">全选</button>
+          <button id="picker-none" class="btn-ghost" type="button">清空自选</button>
+          <span id="picker-count">未自选时测全部</span>
+        </div>
+        <div id="picker-list" class="picker-list"></div>
+      </div>
+    </section>
+
+    <section class="summary-card" id="summary" hidden>
+      <div class="summary-grid">
+        <article><span>最快端到端</span><b id="sum-e2e">—</b><small id="sum-e2e-sub"></small></article>
+        <article><span>最低首字</span><b id="sum-ttft">—</b><small id="sum-ttft-sub"></small></article>
+        <article><span>最快打字机</span><b id="sum-type">—</b><small id="sum-type-sub"></small></article>
+        <article><span>综合第一</span><b id="sum-combo">—</b><small id="sum-combo-sub"></small></article>
+      </div>
+      <div class="summary-actions">
+        <p id="sum-note"></p>
+      </div>
+    </section>
+
+    <section class="chart-card">
+      <div class="table-toolbar"><strong>首字延迟 × 正文流速</strong><span>左上角又快又跟手</span></div>
+      <div class="chart-frame">
+        <canvas id="scatter" aria-label="首字延迟和正文流速四象限"></canvas>
+        <div id="scatter-tip" class="scatter-tip" hidden></div>
+      </div>
+    </section>
+
+    <!-- Benchmark Data Table Card -->
+    <section class="table-card">
+      <div class="table-toolbar">
+        <span id="table-summary-info">点击任意表头可快速排序</span>
+        <button id="raw-toggle" class="btn-ghost" type="button">每一轮</button>
+        <span id="median-summary" style="font-weight: 600; color: var(--brand-teal);"></span>
+      </div>
+      <div class="table-scroll">
+        <table id="benchmark-table">
+          <thead>
+            <tr>
+              <th data-col="id" style="min-width: 200px;">模型 / 供应商</th>
+              <th data-col="e2eSpeed" class="num sort-active" data-sort-arrow="▼" style="min-width: 140px;">端到端速度</th>
+              <th data-col="speed" class="num" style="min-width: 140px;">正文流速</th>
+              <th data-col="ttft" class="num" style="min-width: 90px;">首字延迟</th>
+              <th data-col="tokens" class="num" style="min-width: 90px;">正文 Token</th>
+              <th data-col="total" class="num" style="min-width: 90px;">总耗时</th>
+              <th data-col="status" style="min-width: 120px;">状态 / 备注</th>
+              <th style="min-width: 72px;">操作</th>
+            </tr>
+          </thead>
+          <tbody id="table-body">
+            <tr>
+              <td colspan="8" style="text-align: center; color: var(--text-muted); padding: 36px;">正在连接模型服务并读取配置…</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+    </section>
+
+    <!-- Footnote: Impeccable metrics explanation -->
+    <footer class="info-footer">
+      <div class="info-box">
+        <strong>端到端速度 (Tokens / Total Duration)</strong>
+        包含了网络建立、队列排队、Prompt 预填充、模型内部思考（Reasoning）以及正文输出的完整耗时。反映从发出指令到完整拿到答案的真实综合速率。
+      </div>
+      <div class="info-box">
+        <strong>正文流速 (Tokens / Streaming Window)</strong>
+        排除了首字等待与思考延迟，仅统计首个可见字符到达至最后一个字符到达之间的打字机喷发流速。Fast 类投机采样模型在此项往往极高。
+      </div>
+      <div class="info-box">
+        <strong>路由与汇总</strong>
+        综合第一把正文流速和首字延迟归一后各占一半。3 轮及以上显示 P50 和 P95。
+      </div>
+    </footer>
+  </div>
+
+  <div class="toast" id="toast">已复制到剪贴板</div>
+  <div id="overlay" class="overlay" hidden>
+    <div class="sheet" role="dialog" aria-modal="true" aria-labelledby="overlay-title">
+      <h3 id="overlay-title">详情</h3>
+      <pre id="overlay-body"></pre>
+      <img id="overlay-image" alt="测速长图" hidden>
+      <div class="sheet-actions">
+        <button id="overlay-copy" class="btn-primary" type="button" hidden>复制图片</button>
+        <button id="overlay-close" class="btn-ghost" type="button">关闭</button>
+      </div>
+    </div>
+  </div>
+  <script type="module" src="app.js"></script>
+</body>
+</html>

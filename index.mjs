@@ -1,7 +1,7 @@
 import { createServer } from "node:http"
 import { randomBytes, randomUUID } from "node:crypto"
 import { readFile } from "node:fs/promises"
-import { readFileSync, writeFileSync } from "node:fs"
+import { readFileSync, writeFileSync, renameSync, rmSync } from "node:fs"
 import { join } from "node:path"
 import { tmpdir } from "node:os"
 import { catalog, measure } from "./benchmark.mjs"
@@ -38,76 +38,103 @@ function roundsOf(value) {
   return rounds === 3 || rounds === 5 ? rounds : 1
 }
 
-// 监听 127.0.0.1:<port>。插件宿主重载时（更新、开关、magpie 重启）magpie 先起新的
-// 宿主进程，再停掉旧的；旧宿主在交接完成前一直握着这个端口。所以这里不能直接把
-// EADDRINUSE 抛给宿主（那会让整个插件加载失败，而旧宿主还活着，下一次重试照样失败），
-// 也不该死等端口（宿主给一次插件加载的时间只有 20 秒）。做法是两步：
-// 1. 宿主交接：每个实例启动时把自己的随机 nonce 写进临时目录的认领文件，旧实例每
-//    500ms 看一眼，发现 nonce 不是自己的就主动关掉监听让位，交接是秒级的。
-// 2. 兜底重试：端口还被占着（比如持有者是不认识认领文件的旧版本）时，每 500ms 重试
-//    一次，最多 30 分钟；加载本身最多等 GRACE_MS 就先返回，不拖着宿主超时。
-const RETRY_MS = 500
-const RETRY_LIMIT = 3600
-const GRACE_MS = 5000
+// 新宿主先启动，旧宿主后退出。每次启动只认领一次，避免两个重试中的
+// 实例相互抢回认领文件。只有真正监听成功才向 Magpie 报告就绪。
+const RETRY_MS = 200
+const STARTUP_TIMEOUT_MS = 8000
 
-function listenShared(target, port) {
+function listenShared(target, port, onRetire) {
   const nonce = randomUUID()
   const claimFile = join(tmpdir(), `magpie-model-speedtest-${port}.claim`)
-  let tries = 0
-  let retry
-  let yielded = false
-  let settled = false
-  let finish
-  const ready = new Promise((resolve, reject) => (finish = { resolve, reject }))
-  const settle = (error) => {
-    if (settled) return
-    settled = true
-    if (error) finish.reject(error)
-    else finish.resolve()
-  }
-  const claim = () => {
-    try { writeFileSync(claimFile, JSON.stringify({ nonce, pid: process.pid, at: Date.now() })) } catch { /* 写不了认领文件就只靠重试 */ }
-  }
-  const watch = setInterval(() => {
-    let current
-    try { current = JSON.parse(readFileSync(claimFile, "utf8")) } catch { return }
-    if (!current?.nonce || current.nonce === nonce) return
-    yielded = true
-    clearInterval(watch)
-    clearTimeout(retry)
-    console.log(`[magpie-model-speedtest] 新宿主接手了 127.0.0.1:${port}，旧服务让出端口`)
-    if (target.listening) target.close()
-    settle()
-  }, RETRY_MS)
-  watch.unref?.()
-  claim()
-  target.on("error", (error) => {
-    if (yielded) return
-    if (error?.code === "EADDRINUSE" && tries++ < RETRY_LIMIT) {
-      if (tries === 1) setTimeout(() => settle(), GRACE_MS).unref?.()
-      claim()
-      retry = setTimeout(() => target.listen(port, "127.0.0.1"), RETRY_MS)
-      return
+  const temporary = `${claimFile}.${nonce}.tmp`
+  let retry, watch, deadline
+  let stopped = false
+  let ready = false
+
+  return new Promise((resolve, reject) => {
+    const clearTimers = () => {
+      clearTimeout(retry)
+      clearInterval(watch)
+      clearTimeout(deadline)
     }
-    if (!settled) settle(error)
-    else console.error(`[magpie-model-speedtest] 127.0.0.1:${port} 起不来：${error?.message || error}`)
+    const stop = (error) => {
+      if (stopped) return
+      stopped = true
+      clearTimers()
+      onRetire()
+      // close also cancels an in-flight listen. Never touch another listener.
+      target.close(() => {})
+      if (!ready) reject(error)
+    }
+    const stillOwner = () => {
+      try {
+        const current = JSON.parse(readFileSync(claimFile, "utf8"))
+        return current?.nonce === nonce
+      } catch (error) {
+        // Missing claim cannot tell us who owns the port. Stop instead of
+        // silently racing another instance or overwriting their claim.
+        return false
+      }
+    }
+    const superseded = () => new Error(`测速服务 127.0.0.1:${port} 已被更新的宿主接管`)
+    const tryListen = () => {
+      if (stopped) return
+      if (!stillOwner()) return stop(superseded())
+      try { target.listen(port, "127.0.0.1") } catch (error) { stop(error) }
+    }
+    // Atomic publish; retries never rewrite a newer claim.
+    try {
+      writeFileSync(temporary, JSON.stringify({ nonce, pid: process.pid, at: Date.now() }), { mode: 0o600, flag: "wx" })
+      renameSync(temporary, claimFile)
+    } catch (error) {
+      try { rmSync(temporary, { force: true }) } catch {}
+      return stop(error)
+    }
+
+    target.on("error", (error) => {
+      if (stopped) return
+      if (!ready && error?.code === "EADDRINUSE") {
+        retry = setTimeout(tryListen, RETRY_MS)
+        return
+      }
+      if (ready) console.error(`[magpie-model-speedtest] 服务异常：${error.message}`)
+      stop(error)
+    })
+    target.on("listening", () => {
+      if (stopped) return target.close(() => {})
+      if (!stillOwner()) return stop(superseded())
+      ready = true
+      clearTimeout(deadline)
+      clearTimeout(retry)
+      resolve()
+    })
+    target.once("close", () => {
+      if (!stopped) stop(new Error(`测速服务 127.0.0.1:${port} 已关闭`))
+    })
+    watch = setInterval(() => {
+      if (!stillOwner()) stop(superseded())
+    }, RETRY_MS)
+    watch.unref?.()
+    deadline = setTimeout(() => {
+      const error = new Error(`EADDRINUSE: 测速服务端口 127.0.0.1:${port} 持续被占用。若刚从旧版升级，请完整重启 Magpie 网关一次；否则请选择空闲端口。`)
+      error.code = "EADDRINUSE"
+      stop(error)
+    }, STARTUP_TIMEOUT_MS)
+    tryListen()
   })
-  target.on("listening", () => {
-    claim()
-    settle()
-  })
-  target.listen(port, "127.0.0.1")
-  return ready
 }
 
 let server
+let loading
 let theme = "impeccable"
 const themes = new Set(["impeccable", "signal", "editorial"])
 export default {
   id: "magpie-model-speedtest",
   async server(input, options = {}) {
+    if (loading) return loading
     if (server?.listening) return {}
-    const port = Number(options.port || 3487)
+    const port = Number(options.port ?? 3487)
+    if (!Number.isInteger(port) || port < 1 || port > 65535) throw new Error("无效的测速服务端口")
     const token = randomBytes(32).toString("hex")
     let state = { rows: [], count: 0, completed: 0, running: false }
     let control
@@ -227,7 +254,15 @@ export default {
         else res.end()
       }
     })
-    await listenShared(server, port)
-    return {}
+    const target = server
+    loading = listenShared(target, port, () => {
+      control?.abort()
+      if (server === target) server = undefined
+    }).then(() => ({}))
+    try {
+      return await loading
+    } finally {
+      loading = undefined
+    }
   }
 }
